@@ -1,6 +1,6 @@
 {
   "name": "@muze-labs/solid-workspace",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "description": "Source-aware OLDMed working set over local and Solid graph resources.",
   "main": "src/index.mjs",

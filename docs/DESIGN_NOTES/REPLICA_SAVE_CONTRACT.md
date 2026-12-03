@@ -69,7 +69,11 @@ remount. It uses a fake Pod storing real Turtle.
 
 Limits: ordering is within one workspace instance, not across browser tabs;
 remote writes are not yet guarded by ETags; no CRDT or blank-node identity
-reconciliation across independently authored graphs is claimed. Real-Pod login,
+reconciliation across independently authored graphs is claimed. Merging only
+imports structurally identical anonymous values of one subject and predicate
+once (RDF 1.1 simple entailment); a scalar predicate selects the newest
+anonymous structure. Edits to multi-valued anonymous values still union the old
+and new structure, like other multi-valued facts. Real-Pod login,
 permissions, conditional writes, and cross-device concurrency remain unvalidated.
 The one-context refactor now uses native graph snapshots and Turtle adapters;
 graph-document compatibility has been removed. See the refactor guide for the

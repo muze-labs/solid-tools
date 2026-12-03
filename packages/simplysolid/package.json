@@ -1,6 +1,6 @@
 {
   "name": "@muze-labs/simplysolid",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "description": "SimplyFlow runtime integration for Solid workspaces and collections.",
   "main": "src/index.mjs",

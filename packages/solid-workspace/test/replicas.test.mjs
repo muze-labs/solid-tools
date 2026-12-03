@@ -368,3 +368,57 @@ test('equal-time owned Collection edits select a complete value in either replic
   })
   assert.deepEqual(results[0], results[1])
 })
+
+const vcard = 'http://www.w3.org/2006/vcard/ns#'
+const card = (modified, names) => parseGraph(`
+  @prefix v: <${vcard}> .
+  @prefix dcterms: <http://purl.org/dc/terms/> .
+  <urn:person> v:fn "Ada" ; dcterms:modified "${modified}" ;
+    v:hasName ${names} .`, { url: 'https://pod.example/people.ttl' })
+const nameOf = given => `[ v:given-name "${given}" ; v:family-name "Lovelace" ]`
+const namesIn = graph => {
+  const person = graph.subjects['urn:person']
+  const key = Object.keys(person).find(name => graph.fullURI(name) === vcard + 'hasName')
+  return [person[key]].flat().filter(Boolean)
+    .map(node => String(node[graph.propertyName(vcard + 'given-name')]))
+    .sort()
+}
+
+test('an identical blank-node value read from both replicas is imported once', async () => {
+  const left = card('2026-01-01T00:00:00Z', nameOf('Ada'))
+  const right = card('2026-01-01T00:00:00Z', nameOf('Ada'))
+  const merged = mergeReplicas([left, right])
+  assert.deepEqual(namesIn(merged), ['Ada'])
+  const again = mergeReplicas([merged, card('2026-01-01T00:00:00Z', nameOf('Ada'))])
+  assert.deepEqual(namesIn(again), ['Ada'], 'repeated syncs do not grow the graph')
+})
+
+test('identical blank-node values already repeated in one replica collapse to one', () => {
+  const repeated = card('2026-01-01T00:00:00Z', nameOf('Ada') + ', ' + nameOf('Ada'))
+  assert.deepEqual(namesIn(mergeReplicas([repeated])), ['Ada'])
+})
+
+test('different blank-node values of an unknown predicate both survive', () => {
+  const left = card('2026-01-01T00:00:00Z', nameOf('Ada'))
+  const right = card('2026-02-01T00:00:00Z', nameOf('Augusta'))
+  assert.deepEqual(namesIn(mergeReplicas([left, right])), ['Ada', 'Augusta'])
+})
+
+test('a scalar predicate with a blank-node value selects the newest structure', () => {
+  const older = card('2026-01-01T00:00:00Z', nameOf('Ada'))
+  const newer = card('2026-02-01T00:00:00Z', nameOf('Augusta'))
+  const options = { scalarPredicates: [vcard + 'hasName'] }
+  assert.deepEqual(namesIn(mergeReplicas([older, newer], options)), ['Augusta'])
+  assert.deepEqual(namesIn(mergeReplicas([newer, older], options)), ['Augusta'])
+  assert.deepEqual(namesIn(older), ['Ada'], 'merge never mutates its inputs')
+})
+
+test('blank-node values differing only in nested structure are kept apart', () => {
+  const nested = given => `[ v:given-name "Ada" ; v:note [ v:value "${given}" ] ]`
+  const left = card('2026-01-01T00:00:00Z', nested('first'))
+  const right = card('2026-01-01T00:00:00Z', nested('second'))
+  const merged = mergeReplicas([left, right])
+  const person = merged.subjects['urn:person']
+  const key = Object.keys(person).find(name => merged.fullURI(name) === vcard + 'hasName')
+  assert.equal([person[key]].flat().length, 2)
+})

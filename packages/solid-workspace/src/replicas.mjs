@@ -99,7 +99,76 @@ export function mergeReplicas(graphs, {
       }
     }
   }
+  importAnonymousValuesOnce(copies)
   return mergeGraphs(copies, { baseURI, prefixes })
+}
+
+// A blank node has no identity outside the graph it was parsed from, so the
+// same anonymous value read from two replicas would otherwise be imported
+// twice, and again on every later sync. Identical anonymous values of one
+// subject and predicate state the same fact (RDF 1.1 Semantics, simple
+// entailment), so each is imported once. Different values are all kept.
+function importAnonymousValuesOnce(copies) {
+  const seen = new Map()
+  const visited = new Set()
+  for (const context of copies) {
+    visit(context.subjects, subject => {
+      if (!subject.id || visited.has(subject)) {
+        return
+      }
+      visited.add(subject)
+      for (const [key, value] of Object.entries(subject)) {
+        // An RDF list is one ordered value, not a set of anonymous values.
+        if (key === 'id' || value instanceof oldm.Collection) {
+          continue
+        }
+        const items = values(value)
+        if (!items.some(item => item instanceof oldm.BlankNode)) {
+          continue
+        }
+        const factKey = subject.id + '\n' + predicateIRI(key, { context })
+        if (!seen.has(factKey)) {
+          seen.set(factKey, new Set())
+        }
+        const known = seen.get(factKey)
+        const kept = items.filter(item => {
+          if (!(item instanceof oldm.BlankNode)) {
+            return true
+          }
+          const identity = anonymousKey(item, context)
+          if (known.has(identity)) {
+            return false
+          }
+          known.add(identity)
+          return true
+        })
+        if (kept.length !== items.length) {
+          subject[key] = Array.isArray(value) ? kept : kept[0]
+        }
+      }
+    })
+  }
+}
+
+// Compare anonymous values by full predicate IRIs, so replicas using different
+// prefixes for the same vocabulary still match.
+function anonymousKey(node, context, path = new Set()) {
+  if (path.has(node)) {
+    return 'cycle'
+  }
+  path.add(node)
+  const entries = Object.entries(node)
+    .map(([key, value]) => [
+      predicateIRI(key, { context }),
+      values(value)
+        .map(item => item instanceof oldm.BlankNode
+          ? anonymousKey(item, context, path)
+          : valueKey(item))
+        .sort()
+    ])
+    .sort(([left], [right]) => left.localeCompare(right))
+  path.delete(node)
+  return JSON.stringify(entries)
 }
 
 function editOwners(snapshots, predicates) {

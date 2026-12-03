@@ -44,6 +44,12 @@ before writing remotely, and protects newer admitted saves from stale snapshots.
 See [Replica save contract](../../docs/DESIGN_NOTES/REPLICA_SAVE_CONTRACT.md) for
 behavior, evidence, and the limits on cross-tab and remote concurrency.
 
+Blank nodes have no identity across replicas. A merge imports identical anonymous
+values of one subject and predicate once, so repeated syncs do not duplicate
+structures such as `vcard:hasName [ … ]`; different values are all kept. Declare
+a single-valued structured predicate in `scalarPredicates` so its newest
+structure replaces the older one.
+
 ## Working graphs and snapshots
 
 `ws.context` is the live OLDM context; pass `context` to `workspace()` to supply
